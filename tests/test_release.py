@@ -242,6 +242,17 @@ class ReleaseRegressionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'backend'):
             slugify('x', backend='invalid')
 
+    def test_missing_unidecode_is_looked_for_once(self):
+        # A failed import is not cached by Python, so repeating it costs a search of sys.path each call.
+        def load(name):
+            if name == 'unidecode':
+                raise ModuleNotFoundError(name=name)
+            return importlib.import_module(name)
+        with patch.object(core, 'import_module', side_effect=load) as loader:
+            for _ in range(3):
+                self.assertEqual(slugify('é'), 'e')
+            self.assertEqual([call.args[0] for call in loader.call_args_list], ['unidecode', 'text_unidecode'])
+
     def test_ascii_input_skips_backend_import(self):
         with patch.object(core, 'import_module', side_effect=AssertionError('must not import')):
             self.assertEqual(slugify('Living Room &amp; Kitchen 2'), 'living-room-kitchen-2')
