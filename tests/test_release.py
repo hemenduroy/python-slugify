@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -241,6 +242,17 @@ class ReleaseRegressionTests(unittest.TestCase):
             self.assertEqual(slugify('影師嗎', allow_unicode=True, backend='anyascii'), '影師嗎')
         with self.assertRaisesRegex(ValueError, 'backend'):
             slugify('x', backend='invalid')
+
+    def test_missing_unidecode_is_looked_for_once(self):
+        # A failed import is not cached by Python, so repeating it costs a search of sys.path each call.
+        def load(name):
+            if name == 'unidecode':
+                raise ModuleNotFoundError(name=name)
+            return SimpleNamespace(unidecode=lambda text: 'found')  # works with any backend installed
+        with patch.object(core, 'import_module', side_effect=load) as loader:
+            for _ in range(3):
+                self.assertEqual(slugify('é'), 'found')
+            self.assertEqual([call.args[0] for call in loader.call_args_list], ['unidecode', 'text_unidecode'])
 
     def test_ascii_input_skips_backend_import(self):
         with patch.object(core, 'import_module', side_effect=AssertionError('must not import')):

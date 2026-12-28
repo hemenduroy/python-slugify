@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
+from functools import cache
 from html.entities import name2codepoint
 from importlib import import_module
+from types import ModuleType
 from typing import Literal
 
 __all__ = ['slugify', 'smart_truncate', 'Backend', 'ReplacementStage', 'Algorithm']
@@ -84,17 +86,24 @@ def _drop_invisible(text: str, allow_unicode: bool) -> str:
     return INVISIBLE_PATTERN.sub('', text).replace(ZERO_WIDTH_SPACE, ' ')
 
 
+@cache
+def _auto_module(load: Callable[[str], ModuleType]) -> ModuleType:
+    # Python does not remember a failed import, so look for the optional Unidecode only once.
+    # The loader is an argument so that replacing import_module gives a fresh look.
+    try:
+        return load('unidecode')
+    except ModuleNotFoundError as error:
+        if error.name != 'unidecode':
+            raise
+        return load('text_unidecode')
+
+
 def _transliterate(text: str, backend: Backend) -> str:
     # Every backend maps 7-bit ASCII to itself; skip importing one (text-unidecode's table is ~3 MB).
     if text.isascii():
         return text
     if backend == 'auto':
-        try:
-            module = import_module('unidecode')
-        except ModuleNotFoundError as error:
-            if error.name != 'unidecode':
-                raise
-            module = import_module('text_unidecode')
+        module = _auto_module(import_module)
     else:
         module = import_module(backend.replace('-', '_'))
     # These third-party modules share a string-to-string API; some are untyped.
