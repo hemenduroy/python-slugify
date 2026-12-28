@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -247,10 +248,10 @@ class ReleaseRegressionTests(unittest.TestCase):
         def load(name):
             if name == 'unidecode':
                 raise ModuleNotFoundError(name=name)
-            return importlib.import_module(name)
+            return SimpleNamespace(unidecode=lambda text: 'found')  # works with any backend installed
         with patch.object(core, 'import_module', side_effect=load) as loader:
             for _ in range(3):
-                self.assertEqual(slugify('é'), 'e')
+                self.assertEqual(slugify('é'), 'found')
             self.assertEqual([call.args[0] for call in loader.call_args_list], ['unidecode', 'text_unidecode'])
 
     def test_ascii_input_skips_backend_import(self):
